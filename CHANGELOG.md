@@ -3,6 +3,11 @@
 Versions follow [Semantic Versioning](https://semver.org): the first number changes
 when an update needs action from you, the second for new features, the third for fixes.
 
+## 1.2.2 - 2026-12-16
+
+- The dashboard card and the power, status and version entities use Home Assistant's
+  Plex icon. On the card, its color shows the state of the server.
+
 ## 1.2.1 - 2026-12-16
 
 First public release. Tested against a simulated Plex server only, so try the first

@@ -4,22 +4,14 @@ const DOMAIN = "plex_wol";
 const CONFIRM_MS = 5000;
 
 const STATUS = {
-  off: { label: "Off", icon: "mdi:power-sleep", tone: "idle" },
-  waking: { label: "Waking up…", icon: "mdi:weather-sunset-up", tone: "busy" },
-  on: { label: "On", icon: "mdi:server", tone: "on" },
-  plex_unavailable: {
-    label: "On, Plex not responding",
-    icon: "mdi:server-remove",
-    tone: "warn",
-  },
-  shutting_down: {
-    label: "Shutting down…",
-    icon: "mdi:weather-sunset-down",
-    tone: "busy",
-  },
-  updating: { label: "Updating Plex…", icon: "mdi:update", tone: "busy" },
+  off: { label: "Off", tone: "idle" },
+  waking: { label: "Waking up…", tone: "busy" },
+  on: { label: "On", tone: "on" },
+  plex_unavailable: { label: "On, Plex not responding", tone: "warn" },
+  shutting_down: { label: "Shutting down…", tone: "busy" },
+  updating: { label: "Updating Plex…", tone: "busy" },
 };
-const UNKNOWN = { label: "Unavailable", icon: "mdi:server-off", tone: "warn" };
+const UNKNOWN = { label: "Unavailable", tone: "warn" };
 
 const TEMPLATE = `
   <style>
@@ -70,7 +62,7 @@ const TEMPLATE = `
   </style>
   <ha-card>
     <div class="row">
-      <div class="badge"><ha-icon></ha-icon></div>
+      <div class="badge"><ha-icon icon="mdi:plex"></ha-icon></div>
       <button class="info" type="button">
         <span class="name"></span><span class="status" role="status"></span>
       </button>
@@ -143,7 +135,6 @@ class PlexWolCard extends HTMLElement {
     const find = (selector) => this.shadowRoot.querySelector(selector);
     this._el = {
       card: find("ha-card"),
-      icon: find("ha-icon"),
       info: find(".info"),
       name: find(".name"),
       status: find(".status"),
@@ -184,7 +175,6 @@ class PlexWolCard extends HTMLElement {
 
     const view = STATUS[status?.state] ?? UNKNOWN;
     el.card.dataset.tone = view.tone;
-    el.icon.setAttribute("icon", view.icon);
     el.name.textContent =
       this._config.name || device?.name_by_user || device?.name || "Plex server";
     this._text(

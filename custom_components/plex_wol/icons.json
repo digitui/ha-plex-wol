@@ -1,21 +1,20 @@
 {
   "entity": {
     "switch": {
-      "power": { "default": "mdi:server-off", "state": { "on": "mdi:server" } }
+      "power": {
+        "default": "mdi:plex"
+      }
     },
     "sensor": {
       "status": {
-        "default": "mdi:server",
-        "state": {
-          "off": "mdi:power-sleep",
-          "waking": "mdi:weather-sunset-up",
-          "shutting_down": "mdi:weather-sunset-down",
-          "updating": "mdi:update",
-          "plex_unavailable": "mdi:server-remove"
-        }
+        "default": "mdi:plex"
       },
-      "version": { "default": "mdi:tag-outline" },
-      "streams": { "default": "mdi:play-network-outline" }
+      "version": {
+        "default": "mdi:plex"
+      },
+      "streams": {
+        "default": "mdi:play-network-outline"
+      }
     }
   }
 }
