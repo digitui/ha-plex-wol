@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import (
     CONF_HOST,
     CONF_PORT,
@@ -10,13 +14,17 @@ from homeassistant.const import (
     CONF_VERIFY_SSL,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
 from .const import (
     CONF_SSH_HOST_KEY,
     CONF_SSH_PORT,
     CONF_SSH_PRIVATE_KEY,
     CONF_SSH_USERNAME,
+    DOMAIN,
     PLATFORMS,
 )
 from .coordinator import (
@@ -28,6 +36,22 @@ from .coordinator import (
 )
 from .helper import Helper
 from .plex_api import PlexServer
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+CARD_URL = f"/{DOMAIN}/plex-wol-card.js"
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Serve the dashboard card and load it in the frontend."""
+    card = Path(__file__).parent / "frontend" / "plex-wol-card.js"
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(CARD_URL, str(card), cache_headers=True)]
+    )
+    # The version makes browsers fetch the card again after an update.
+    integration = await async_get_integration(hass, DOMAIN)
+    add_extra_js_url(hass, f"{CARD_URL}?v={integration.version}")
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: PlexWolConfigEntry) -> bool:

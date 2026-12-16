@@ -315,3 +315,30 @@ def test_magic_packet():
         sock.settimeout(2)
         send_magic_packet("aa:bb:cc:dd:ee:ff", "127.0.0.1", sock.getsockname()[1])
         assert sock.recv(200) == b"\xff" * 6 + bytes.fromhex("aabbccddeeff") * 16
+
+
+async def test_card_is_served(hass, world, make_entry, hass_client_no_auth):
+    from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
+
+    await setup(hass, make_entry())
+    (url,) = (u for u in hass.data[DATA_EXTRA_MODULE_URL].urls if "plex-wol" in u)
+    assert url.startswith("/plex_wol/plex-wol-card.js?v=")
+    response = await (await hass_client_no_auth()).get(url)
+    assert response.status == 200
+    assert "javascript" in response.headers["Content-Type"]
+    assert 'customElements.define("plex-wol-card"' in await response.text()
+
+
+async def test_card_finds_entities_by_translation_key(hass, world, make_entry):
+    from homeassistant.helpers import entity_registry as er
+
+    entry = make_entry()
+    await setup(hass, entry)
+    entries = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    assert {item.translation_key for item in entries} == {
+        "power",
+        "status",
+        "version",
+        "streams",
+        "plex_media_server",
+    }

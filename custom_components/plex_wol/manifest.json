@@ -1,13 +1,23 @@
 {
   "domain": "plex_wol",
   "name": "Plex Wake-on-LAN",
-  "codeowners": ["@digitui"],
+  "codeowners": [
+    "@digitui"
+  ],
   "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http"
+  ],
   "documentation": "https://github.com/digitui/ha-plex-wol",
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/digitui/ha-plex-wol/issues",
-  "loggers": ["asyncssh"],
-  "requirements": ["asyncssh>=2.21.0"],
-  "version": "1.0.0"
+  "loggers": [
+    "asyncssh"
+  ],
+  "requirements": [
+    "asyncssh>=2.21.0"
+  ],
+  "version": "1.1.0"
 }

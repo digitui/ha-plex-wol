@@ -1,3 +1,4 @@
 asyncssh
 pytest-homeassistant-custom-component
 ruff
+home-assistant-frontend
