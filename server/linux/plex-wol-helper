@@ -1,0 +1,444 @@
+#!/usr/bin/python3
+"""Server side of the Plex Wake-on-LAN integration for Home Assistant.
+
+Home Assistant's SSH key can run only `plex-wol-helper ssh`, which accepts the
+verbs in VERBS and re-runs itself as root through sudo rules limited to exactly
+those verbs. Every verb answers with one line of JSON.
+
+  info              interface, MAC address and Wake-on-LAN state
+  shutdown          arm Wake-on-LAN, then power off
+  suspend           arm Wake-on-LAN, then suspend to RAM
+  update CHANNEL    install the newest Plex release ("public" or "plexpass")
+  update-status     progress of the last update
+  arm               arm Wake-on-LAN only (used by plex-wol-arm.service)
+
+Standard library only, Python 3.9 or newer.
+
+Optional configuration: /etc/plex-wol/config.json, e.g. {"interface": "eno1"}
+An executable /etc/plex-wol/update-hook replaces the built-in package update; use
+it for Docker and other installs that are not a .deb or .rpm package.
+"""
+
+import fcntl
+import glob
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import xml.etree.ElementTree as ET
+
+VERSION = "1.0.0"
+SELF = "/usr/local/sbin/plex-wol-helper"
+CHANNELS = ("public", "plexpass")
+VERBS = (
+    "info",
+    "shutdown",
+    "suspend",
+    "update public",
+    "update plexpass",
+    "update-status",
+)
+
+CONFIG = Path("/etc/plex-wol/config.json")
+HOOK = Path("/etc/plex-wol/update-hook")
+STATE = Path("/run/plex-wol/update.json")
+NET = Path("/sys/class/net")
+UNIT = "plex-wol-update.service"
+PREFERENCES = Path(
+    "/var/lib/plexmediaserver/Library/Application Support"
+    "/Plex Media Server/Preferences.xml"
+)
+
+FEED = "https://plex.tv/api/downloads/5.json"
+DOWNLOAD_PREFIX = "https://downloads.plex.tv/"
+BUILDS = {
+    "x86_64": "linux-x86_64",
+    "aarch64": "linux-aarch64",
+    "armv7l": "linux-armv7neon",
+    "i686": "linux-x86",
+}
+
+
+class Problem(Exception):
+    """Something to report to Home Assistant."""
+
+
+def run(*args, check=True, **kwargs):
+    """Run a command and return its stdout."""
+    result = subprocess.run(args, capture_output=True, text=True, **kwargs)
+    if check and result.returncode:
+        detail = (result.stderr or result.stdout).strip()[-400:]
+        raise Problem(f"{args[0]} failed: {detail}")
+    return result.stdout
+
+
+# --- Wake-on-LAN -----------------------------------------------------------
+
+
+def physical(name):
+    """Follow bridges, bonds and VLANs down to a real network card."""
+    if (NET / name / "device").exists():
+        return name
+    for lower in sorted(glob.glob(str(NET / name / "lower_*"))):
+        found = physical(os.path.basename(lower)[len("lower_") :])
+        if found:
+            return found
+    return None
+
+
+def find_interface():
+    """Return (logical, physical) interface names."""
+    configured = None
+    if CONFIG.exists():
+        try:
+            configured = json.loads(CONFIG.read_text()).get("interface")
+        except (ValueError, AttributeError) as err:
+            raise Problem(f"{CONFIG} is not valid: {err}") from err
+    if configured:
+        if not (NET / configured).exists():
+            raise Problem(f"Interface {configured} from {CONFIG} does not exist")
+        return configured, physical(configured) or configured
+    routes = json.loads(run("ip", "-j", "-4", "route", "show", "default") or "[]")
+    for route in sorted(routes, key=lambda item: item.get("metric", 0)):
+        device = route.get("dev")
+        card = physical(device) if device else None
+        if card:
+            return device, card
+    raise Problem(f'No network card found; set "interface" in {CONFIG}')
+
+
+def wol_modes(card):
+    """Return the (supported, active) Wake-on-LAN letters."""
+    out = run("ethtool", card, check=False)
+    supported = re.search(r"Supports Wake-on:\s*(\S+)", out)
+    active = re.search(r"^\s*Wake-on:\s*(\S+)", out, re.M)
+    return (
+        supported.group(1) if supported else "",
+        active.group(1) if active else "",
+    )
+
+
+def arm():
+    """Enable magic packet wake-up and confirm that the card accepted it."""
+    _, card = find_interface()
+    if "g" not in wol_modes(card)[0]:
+        raise Problem(
+            f"{card} does not offer Wake-on-LAN. Enable it in the BIOS/UEFI, "
+            "and use a wired connection"
+        )
+    run("ethtool", "-s", card, "wol", "g")
+    if "g" not in wol_modes(card)[1]:
+        raise Problem(f"{card} did not accept the Wake-on-LAN setting")
+    return card
+
+
+def mac_address(card):
+    """Prefer the burned-in address: that is what the card listens for."""
+    out = run("ethtool", "-P", card, check=False).lower()
+    match = re.search(r"[0-9a-f]{2}(?::[0-9a-f]{2}){5}", out)
+    if match and match.group() != "00:00:00:00:00:00":
+        return match.group()
+    return (NET / card / "address").read_text().strip()
+
+
+def broadcast_address(logical):
+    """Return the IPv4 broadcast address of an interface."""
+    out = run("ip", "-j", "-4", "addr", "show", "dev", logical)
+    for link in json.loads(out or "[]"):
+        for address in link.get("addr_info", []):
+            if address.get("broadcast"):
+                return address["broadcast"]
+    return None
+
+
+def info():
+    """Describe the network card and the Plex install."""
+    logical, card = find_interface()
+    supported, active = wol_modes(card)
+    if "g" in active:
+        detail = "Wake-on-LAN is armed."
+    elif "g" in supported:
+        detail = "Wake-on-LAN is supported, and is armed before each shutdown."
+    else:
+        detail = "this card does not offer Wake-on-LAN. Check the BIOS/UEFI settings."
+    method = update_method()
+    return {
+        "helper_version": VERSION,
+        "platform": "linux",
+        "interface": card,
+        "mac": mac_address(card),
+        "broadcast": broadcast_address(logical),
+        "wol_supported": "g" in supported,
+        "wol_armed": "g" in active,
+        "wol_detail": detail,
+        "update_method": method,
+        "plex_version": installed_version(method),
+    }
+
+
+# --- Power -----------------------------------------------------------------
+
+
+def package_manager_busy():
+    """Check whether apt or dpkg holds its lock, e.g. unattended-upgrades."""
+    for name in ("/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock"):
+        try:
+            with open(name, "r+") as handle:
+                fcntl.lockf(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        except OSError:
+            continue
+    return False
+
+
+def update_running():
+    """Tell whether the update unit is active."""
+    out = run("systemctl", "show", "-p", "ActiveState", "--value", UNIT, check=False)
+    return out.strip() in ("active", "activating")
+
+
+def power(action):
+    """Power off or suspend, but never without a way back up."""
+    if update_running():
+        raise Problem("a Plex update is being installed")
+    if package_manager_busy():
+        raise Problem("the package manager is running; try again when it has finished")
+    if action == "suspend":
+        if "mem" not in Path("/sys/power/state").read_text().split():
+            raise Problem("this machine does not support suspend to RAM")
+    card = arm()
+    # Delayed, so that this answer still gets out.
+    run("systemd-run", "--collect", "--quiet", "--on-active=3", "systemctl", action)
+    return {"interface": card, "wol_armed": True}
+
+
+# --- Updating --------------------------------------------------------------
+
+
+def hook_usable():
+    """Accept the hook only if nobody but root could have written it."""
+    if not os.access(HOOK, os.X_OK):
+        return False
+    stat = HOOK.stat()
+    if stat.st_uid != 0 or stat.st_mode & 0o022:
+        raise Problem(f"{HOOK} must be owned by root and writable only by root")
+    return True
+
+
+def update_method():
+    """Return how Plex is installed: hook, deb, rpm or None."""
+    if hook_usable():
+        return "hook"
+    if shutil.which("dpkg-query"):
+        query = ("dpkg-query", "-W", "-f", "${db:Status-Abbrev}", "plexmediaserver")
+        if run(*query, check=False).startswith("ii"):
+            return "deb"
+    if shutil.which("rpm"):
+        query = ("rpm", "-q", "--qf", "found", "plexmediaserver")
+        if run(*query, check=False) == "found":
+            return "rpm"
+    return None
+
+
+def installed_version(method):
+    """Return the installed package version."""
+    if method == "deb":
+        return run("dpkg-query", "-W", "-f", "${Version}", "plexmediaserver").strip()
+    if method == "rpm":
+        query = "%{VERSION}-%{RELEASE}"
+        return run("rpm", "-q", "--qf", query, "plexmediaserver").strip()
+    return None
+
+
+def save_state(state, message="", **extra):
+    """Record progress where update-status finds it."""
+    STATE.parent.mkdir(mode=0o755, exist_ok=True)
+    temporary = STATE.with_suffix(".tmp")
+    temporary.write_text(json.dumps({"state": state, "message": message, **extra}))
+    temporary.replace(STATE)
+
+
+def update(channel):
+    """Start an update in the background."""
+    if update_running():
+        raise Problem("an update is already running")
+    if not update_method():
+        raise Problem(
+            "Plex was not installed from a .deb or .rpm package. "
+            f"Provide {HOOK} to update it (see the README)"
+        )
+    save_state("running", "Starting")
+    # A separate unit, so that losing the SSH connection cannot interrupt it.
+    try:
+        run(
+            "systemd-run", "--collect", "--quiet", f"--unit={UNIT}",
+            SELF, "do-update", channel,
+        )  # fmt: skip
+    except Problem as err:
+        save_state("failed", str(err))
+        raise
+    return {}
+
+
+def update_status():
+    """Return the progress of the last update."""
+    if not STATE.exists():
+        return {"state": "none"}
+    status = json.loads(STATE.read_text())
+    if status["state"] == "running" and not update_running():
+        # It may have finished between the two checks.
+        status = json.loads(STATE.read_text())
+        if status["state"] == "running":
+            return {"state": "failed", "message": "The update stopped unexpectedly"}
+    return status
+
+
+def fetch(url, token=None):
+    """Open a URL."""
+    request = urllib.request.Request(url, headers={"User-Agent": f"plex-wol/{VERSION}"})
+    if token:
+        # Unredirected: never forwarded to another host.
+        request.add_unredirected_header("X-Plex-Token", token)
+    return urllib.request.urlopen(request, timeout=60)
+
+
+def version_key(version):
+    """Turn '1.43.2.10687-563d026ea' into numbers for comparison."""
+    return tuple(int(part) for part in re.findall(r"\d+", version.split("-")[0]))
+
+
+def plex_token():
+    """Read the token of the account this server is signed in to."""
+    try:
+        token = ET.parse(PREFERENCES).getroot().get("PlexOnlineToken")
+    except (OSError, ET.ParseError) as err:
+        raise Problem(f"Cannot read the Plex token: {err}") from err
+    if not token:
+        raise Problem("This server is not signed in to Plex")
+    return token
+
+
+def install_package(method, channel):
+    """Download, verify and install the newest package. Returns True if changed."""
+    if channel == "plexpass":
+        response = fetch(f"{FEED}?channel=plexpass", plex_token())
+    else:
+        response = fetch(FEED)
+    with response:
+        linux = json.load(response)["computer"]["Linux"]
+
+    if version_key(linux["version"]) <= version_key(installed_version(method)):
+        return False
+
+    build = BUILDS.get(platform.machine())
+    distro = {"deb": "debian", "rpm": "redhat"}[method]
+    for release in linux["releases"]:
+        if release["build"] == build and release["distro"] == distro:
+            break
+    else:
+        raise Problem(f"Plex publishes no {distro} package for {platform.machine()}")
+    if not release["url"].startswith(DOWNLOAD_PREFIX):
+        raise Problem(f"Unexpected download location {release['url']}")
+
+    with tempfile.TemporaryDirectory(prefix="plex-wol-", dir="/var/tmp") as folder:
+        os.chmod(folder, 0o755)  # apt reads the file as user _apt
+        package = Path(folder) / f"plexmediaserver.{method}"
+        save_state("running", f"Downloading {linux['version']}")
+        # SHA-1 is the only checksum Plex publishes. It catches damaged
+        # downloads; authenticity rests on HTTPS to plex.tv.
+        digest = hashlib.sha1(usedforsecurity=False)
+        with fetch(release["url"]) as response, open(package, "wb") as target:
+            for chunk in iter(lambda: response.read(1 << 20), b""):
+                digest.update(chunk)
+                target.write(chunk)
+        if digest.hexdigest() != release["checksum"].lower():
+            raise Problem("The download is damaged (checksum mismatch)")
+
+        save_state("running", f"Installing {linux['version']}")
+        if method == "deb":
+            run(
+                "apt-get", "install", "-y", "--no-install-recommends",
+                "-o", "Dpkg::Options::=--force-confdef",
+                "-o", "Dpkg::Options::=--force-confold",
+                "-o", "DPkg::Lock::Timeout=300",
+                str(package),
+                env={**os.environ, "DEBIAN_FRONTEND": "noninteractive"},
+            )  # fmt: skip
+        else:
+            tool = shutil.which("dnf") or shutil.which("yum")
+            if not tool:
+                raise Problem(f"Neither dnf nor yum found. Provide {HOOK} instead")
+            run(tool, "install", "-y", str(package))
+    run("systemctl", "restart", "plexmediaserver.service")
+    return True
+
+
+def do_update(channel):
+    """Do the work. Runs inside plex-wol-update.service."""
+    try:
+        method = update_method()
+        if method == "hook":
+            save_state("running", "Running update-hook")
+            # A hook cannot say whether anything changed, so do not claim so.
+            run(str(HOOK), channel)
+            changed = False
+        else:
+            changed = install_package(method, channel)
+        save_state("done", changed=changed, version=installed_version(method))
+    except Exception as err:  # whatever happens, Home Assistant must hear of it
+        save_state("failed", str(err) or type(err).__name__)
+        raise
+    return {}
+
+
+# --- Entry point -----------------------------------------------------------
+
+
+def from_ssh():
+    """Unprivileged gatekeeper for the restricted SSH key."""
+    verb = os.environ.get("SSH_ORIGINAL_COMMAND", "")
+    if verb not in VERBS:
+        raise Problem(f"Not allowed. Available: {', '.join(VERBS)}")
+    os.execv("/usr/bin/sudo", ["sudo", "-n", SELF, *verb.split()])
+
+
+def main(args):
+    """Run one verb."""
+    simple = {
+        "ssh": from_ssh,
+        "info": info,
+        "shutdown": lambda: power("poweroff"),
+        "suspend": lambda: power("suspend"),
+        "arm": lambda: {"interface": arm()},
+        "update-status": update_status,
+    }
+    if len(args) == 1 and args[0] in simple:
+        return simple[args[0]]()
+    if len(args) == 2 and args[1] in CHANNELS:
+        if args[0] == "update":
+            return update(args[1])
+        if args[0] == "do-update":
+            return do_update(args[1])
+    raise Problem(f"Usage: plex-wol-helper {'|'.join(VERBS)}|arm")
+
+
+if __name__ == "__main__":
+    os.environ["LC_ALL"] = "C"
+    os.environ["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    if sys.argv[1:] == ["verbs"]:  # for install.sh
+        print("\n".join(VERBS))
+        sys.exit()
+    try:
+        answer = {"ok": True, **main(sys.argv[1:])}
+    except Exception as err:
+        print(json.dumps({"ok": False, "error": str(err) or type(err).__name__}))
+        sys.exit(1)
+    print(json.dumps(answer))

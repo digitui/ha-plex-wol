@@ -18,14 +18,15 @@
         }
       },
       "helper": {
-        "title": "Shutdown and Linux updates (optional)",
-        "description": "Shutting down, and updating Plex on Linux, need a helper on the server that answers over SSH. Without it you still get wake-up, version reporting, and updates on Windows.\n\nThe helper must accept this key:\n\n`{public_key}`\n\n[Instructions]({docs_url})\n\n{detail}",
+        "title": "Prepare a Linux server",
+        "description": "Shutting down, and updating Plex on Linux, need a small helper on the server. Copy the `server/linux` folder there and run this in it:\n\n`sudo ./install.sh --key \"{public_key}\"`\n\n[Full instructions]({docs_url}). Continue once the installer has finished.\n\nNot on Linux? Turn the helper off below. You still get wake-up and version reporting, and updates on Windows and macOS.\n\n{detail}",
         "data": {
           "use_helper": "Use the server helper",
           "ssh_username": "SSH user name",
           "ssh_port": "SSH port"
         },
         "data_description": {
+          "ssh_username": "The installer creates plexwol.",
           "ssh_port": "Also used to tell a stopped Plex from a server that is off."
         }
       },
@@ -53,8 +54,8 @@
       "cannot_connect": "Could not reach Plex. Is the server on, and is the address right?",
       "invalid_auth": "Plex rejected the token.",
       "ssh_cannot_connect": "Could not reach the server over SSH. Check that the SSH service is running and not blocked by a firewall.",
-      "ssh_auth": "The server refused the key. Check the user name and that the key above is installed.",
-      "helper_error": "Connected, but the helper reported a problem (see below the key).",
+      "ssh_auth": "The server refused the key. Run the installer with the key shown above, and check the user name.",
+      "helper_error": "Connected, but the helper reported a problem (see below the instructions).",
       "invalid_mac": "Enter a MAC address such as 00:11:22:33:44:55."
     },
     "abort": {

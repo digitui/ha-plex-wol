@@ -1,0 +1,15 @@
+[Unit]
+Description=Arm Wake-on-LAN for Home Assistant (plex-wol)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/plex-wol-helper arm
+# Again on the way down, in case something reset the card or the machine is
+# being switched off locally.
+ExecStop=/usr/local/sbin/plex-wol-helper arm
+
+[Install]
+WantedBy=multi-user.target
