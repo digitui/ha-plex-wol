@@ -1,5 +1,8 @@
 # Plex Wake-on-LAN for Home Assistant
 
+[![Release](https://img.shields.io/github/v/release/digitui/ha-plex-wol)](https://github.com/digitui/ha-plex-wol/releases)
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-orange)](https://buymeacoffee.com/digitui)
+
 Keep your Plex server switched off, and wake it from Home Assistant when someone
 wants to watch something.
 
@@ -24,13 +27,18 @@ Plex's own updater, and Windows can be woken, but neither can be shut down.
 
 ## 1. Install the integration
 
-Copy `custom_components/plex_wol` into the `custom_components` folder of your Home
-Assistant configuration, then restart Home Assistant.
+**Home Assistant 2026.11 or newer**
 
-To get updates through Home Assistant instead, on 2026.11 or newer go to
-**Settings > Marketplace**, choose **Add from link** and enter this repository's
-URL. On 2026.3 to 2026.10, add it to HACS as a custom repository of type
-*Integration*. Either may require this repository to be public.
+1. Go to **Settings > Marketplace** and choose **Add from link**.
+2. Enter `https://github.com/digitui/ha-plex-wol`. Home Assistant may ask you to sign
+   in to GitHub, which it needs for repositories added by link.
+3. Download **Plex Wake-on-LAN**, then restart Home Assistant.
+
+**Home Assistant 2026.3 to 2026.10:** in HACS, add the same address as a custom
+repository of type *Integration*, download it and restart.
+
+**By hand:** copy `custom_components/plex_wol` into the `custom_components` folder of
+your Home Assistant configuration and restart.
 
 ## 2. Prepare the server
 
@@ -54,23 +62,20 @@ off, so a small helper does both.
    Plex Wake-on-LAN** and enter your server's address and
    [Plex token](https://support.plex.tv/articles/204059436). The next page shows a
    key made for this server. Leave it open.
-2. Copy the `server/linux` folder to the server, for example:
+2. On the server, download this repository and run the installer with that key:
 
    ```sh
-   scp -r server/linux you@192.168.1.20:plex-wol
-   ```
-
-3. On the server, run the installer with that key:
-
-   ```sh
-   cd plex-wol
+   git clone https://github.com/digitui/ha-plex-wol.git
+   cd ha-plex-wol/server/linux
    sudo ./install.sh --key "ssh-ed25519 AAAA... home-assistant-plex-wol"
    ```
+
+   Without `git`, copy the `server/linux` folder to the server any other way.
 
    Add `--from 192.168.1.10`, with Home Assistant's address, to accept the key from
    there only. Add `--interface eno1` if the installer picks the wrong card.
 
-4. Back in Home Assistant, continue. The address details are filled in for you.
+3. Back in Home Assistant, continue. The address details are filled in for you.
 
 The installer ends by showing what it found. `"wol_armed": true` means the server
 is ready.
@@ -220,5 +225,10 @@ On the server, `sudo plex-wol-helper info` shows the current state and
 pip install -r requirements_test.txt
 pytest
 ```
+
+## Support
+
+If this keeps your server asleep and your power bill down, you can
+[buy me a coffee](https://buymeacoffee.com/digitui). Thank you!
 
 Not affiliated with Plex, Inc.

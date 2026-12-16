@@ -19,7 +19,7 @@
       },
       "helper": {
         "title": "Prepare a Linux server",
-        "description": "Shutting down, and updating Plex on Linux, need a small helper on the server. Copy the `server/linux` folder there and run this in it:\n\n`sudo ./install.sh --key \"{public_key}\"`\n\n[Full instructions]({docs_url}). Continue once the installer has finished.\n\nNot on Linux? Turn the helper off below. You still get wake-up and version reporting, and updates on Windows and macOS.\n\n{detail}",
+        "description": "Shutting down, and updating Plex on Linux, need a small helper on the server. Get the `server/linux` folder onto it ([how]({docs_url})) and run this in it:\n\n`sudo ./install.sh --key \"{public_key}\"`\n\n[Full instructions]({docs_url}). Continue once the installer has finished.\n\nNot on Linux? Turn the helper off below. You still get wake-up and version reporting, and updates on Windows and macOS.\n\n{detail}",
         "data": {
           "use_helper": "Use the server helper",
           "ssh_username": "SSH user name",
