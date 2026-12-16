@@ -1,0 +1,3 @@
+asyncssh
+pytest-homeassistant-custom-component
+ruff

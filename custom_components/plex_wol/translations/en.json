@@ -1,0 +1,128 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Plex",
+        "description": "The server must be switched on while you set this up. [How to find your Plex token]({token_url}).",
+        "data": {
+          "host": "Host or IP address",
+          "port": "Plex port",
+          "token": "Plex token",
+          "ssl": "Use HTTPS",
+          "verify_ssl": "Verify the certificate"
+        },
+        "data_description": {
+          "host": "Use an address that does not change, such as a DHCP reservation.",
+          "token": "Must belong to the account that owns the server.",
+          "verify_ssl": "Turn off when using HTTPS with an IP address or a self-signed certificate."
+        }
+      },
+      "helper": {
+        "title": "Shutdown and Linux updates (optional)",
+        "description": "Shutting down, and updating Plex on Linux, need a helper on the server that answers over SSH. Without it you still get wake-up, version reporting, and updates on Windows.\n\nThe helper must accept this key:\n\n`{public_key}`\n\n[Instructions]({docs_url})\n\n{detail}",
+        "data": {
+          "use_helper": "Use the server helper",
+          "ssh_username": "SSH user name",
+          "ssh_port": "SSH port"
+        },
+        "data_description": {
+          "ssh_port": "Also used to tell a stopped Plex from a server that is off."
+        }
+      },
+      "wol": {
+        "title": "Wake-on-LAN",
+        "description": "Check these match the server's wired network card.\n\n{summary}",
+        "data": {
+          "mac": "MAC address",
+          "broadcast_address": "Broadcast address",
+          "wol_port": "Wake-on-LAN port"
+        },
+        "data_description": {
+          "broadcast_address": "The address the wake-up packet is sent to."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Plex rejected the token",
+        "description": "Enter a new Plex token for the server.",
+        "data": {
+          "token": "Plex token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach Plex. Is the server on, and is the address right?",
+      "invalid_auth": "Plex rejected the token.",
+      "ssh_cannot_connect": "Could not reach the server over SSH. Check that the SSH service is running and not blocked by a firewall.",
+      "ssh_auth": "The server refused the key. Check the user name and that the key above is installed.",
+      "helper_error": "Connected, but the helper reported a problem (see below the key).",
+      "invalid_mac": "Enter a MAC address such as 00:11:22:33:44:55."
+    },
+    "abort": {
+      "already_configured": "This Plex server is already set up.",
+      "reauth_successful": "The token was updated.",
+      "reconfigure_successful": "The server was updated.",
+      "wrong_server": "That is a different Plex server."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "off_mode": "When switched off",
+          "protect_streams": "Refuse to shut down or update while something is playing",
+          "channel": "Update channel",
+          "wake_timeout": "Time allowed for waking up"
+        },
+        "data_description": {
+          "channel": "Plex Pass releases need a token from an account with Plex Pass."
+        }
+      }
+    }
+  },
+  "selector": {
+    "off_mode": {
+      "options": {
+        "shutdown": "Shut down",
+        "suspend": "Suspend (wakes faster, uses slightly more power)"
+      }
+    },
+    "channel": {
+      "options": {
+        "public": "Public",
+        "plexpass": "Plex Pass"
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "power": {
+        "name": "Power"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "off": "Off",
+          "waking": "Waking up",
+          "on": "On",
+          "plex_unavailable": "On, Plex not responding",
+          "shutting_down": "Shutting down",
+          "updating": "Updating"
+        }
+      },
+      "version": {
+        "name": "Version"
+      },
+      "streams": {
+        "name": "Active streams",
+        "unit_of_measurement": "streams"
+      }
+    },
+    "update": {
+      "plex_media_server": {
+        "name": "Plex Media Server"
+      }
+    }
+  }
+}
