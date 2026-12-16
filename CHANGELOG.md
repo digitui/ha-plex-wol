@@ -1,0 +1,18 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org): the first number changes
+when an update needs action from you, the second for new features, the third for fixes.
+
+## 1.2.1 - 2026-12-16
+
+First public release. Tested against a simulated Plex server only, so try the first
+shutdown while you can reach the server's power button.
+
+- Wake a Plex server with Wake-on-LAN, and shut it down or suspend it ready to be
+  woken again
+- Plex version, server status and active streams; the version is remembered while the
+  server is off
+- Plex updates from Home Assistant, waking the server first if needed
+- Dashboard card
+- Helper and installer for Linux servers. Shutting down, and updating Plex on Linux,
+  need it: see the [README](https://github.com/digitui/ha-plex-wol#2-prepare-the-server)

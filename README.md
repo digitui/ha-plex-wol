@@ -226,6 +226,18 @@ pip install -r requirements_test.txt
 pytest
 ```
 
+To release a new version:
+
+1. Raise `version` in `custom_components/plex_wol/manifest.json` and describe the
+   changes under the same number at the top of `CHANGELOG.md`. The tests fail if the
+   two differ.
+2. Push to `main`, then run **Actions > Release > Run workflow** on GitHub. It repeats
+   the checks, then publishes the tag and release.
+
+The server helper has its own version, `VERSION` in `server/linux/plex-wol-helper`.
+Raise it when the helper changes, and say in the changelog that the installer needs to
+be run again.
+
 ## Support
 
 If this keeps your server asleep and your power bill down, you can
