@@ -37,6 +37,7 @@ class World:
         self.version = OLD
         self.platform = "Linux"
         self.streams = 0
+        self.sessions = None
         self.token = "secret"
         self.can_install = False
         self.state = "available"
@@ -108,7 +109,11 @@ class World:
         app.router.add_get("/", self._root)
 
         async def sessions(request):
-            return self._json(size=self.streams)
+            items = self.sessions or [
+                {"type": "movie", "title": f"Film {n}", "Player": {"title": "TV"}}
+                for n in range(self.streams)
+            ]
+            return self._json(size=len(items), Metadata=items)
 
         app.router.add_get("/status/sessions", sessions)
         app.router.add_get("/updater/status", self._updater)

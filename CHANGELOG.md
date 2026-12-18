@@ -3,6 +3,13 @@
 Versions follow [Semantic Versioning](https://semver.org): the first number changes
 when an update needs action from you, the second for new features, the third for fixes.
 
+## 1.3.0 - 2026-12-18
+
+- Shows what is playing, on which device and for whom. The dashboard card lists each
+  stream with a play or pause icon and its progress, and the Active streams sensor
+  has a `sessions` attribute for automations. Hide the list on the card with
+  `show_playing: false`.
+
 ## 1.2.2 - 2026-12-16
 
 - The dashboard card and the power, status and version entities use Home Assistant's

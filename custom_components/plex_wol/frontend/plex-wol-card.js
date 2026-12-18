@@ -42,6 +42,20 @@ const TEMPLATE = `
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 500; color: var(--primary-text-color); }
     .status, .facts { font-size: 14px; color: var(--secondary-text-color); }
     .facts { margin-top: 12px; overflow-wrap: anywhere; }
+    .playing { display: grid; gap: 10px; margin-top: 10px; }
+    .session { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .session ha-icon { flex: none; color: var(--secondary-text-color); --mdc-icon-size: 20px; }
+    .session > div { flex: 1; min-width: 0; }
+    .session .title, .session .where {
+      display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .session .title { font-size: 14px; color: var(--primary-text-color); }
+    .session .where { font-size: 13px; color: var(--secondary-text-color); }
+    .session .bar {
+      height: 3px; margin-top: 4px; border-radius: 2px; overflow: hidden;
+      background: var(--divider-color, #999);
+    }
+    .session .bar span { display: block; height: 100%; background: var(--tone); }
     .action {
       flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
       padding: 0 16px; border-radius: 22px; cursor: pointer; font: inherit; font-size: 14px;
@@ -69,6 +83,7 @@ const TEMPLATE = `
       <button class="action power" type="button"></button>
     </div>
     <div class="facts"></div>
+    <div class="playing"></div>
     <div class="row update">
       <span></span><button class="action install" type="button">Update</button>
     </div>
@@ -94,12 +109,14 @@ class PlexWolCard extends HTMLElement {
         },
         { name: "name", selector: { text: {} } },
         { name: "confirm_shutdown", default: true, selector: { boolean: {} } },
+        { name: "show_playing", default: true, selector: { boolean: {} } },
       ],
       computeLabel: (field) =>
         ({
           device: "Plex server",
           name: "Name (optional)",
           confirm_shutdown: "Ask before shutting down",
+          show_playing: "Show what is playing",
         })[field.name],
     };
   }
@@ -108,7 +125,8 @@ class PlexWolCard extends HTMLElement {
     if (config.device !== undefined && typeof config.device !== "string") {
       throw new Error("device must be the ID of a Plex Wake-on-LAN device");
     }
-    this._config = { confirm_shutdown: true, ...config };
+    this._config = { confirm_shutdown: true, show_playing: true, ...config };
+    this._sessionsKey = undefined;
     this._disarm();
     if (this._hass) this._render();
   }
@@ -140,6 +158,7 @@ class PlexWolCard extends HTMLElement {
       status: find(".status"),
       power: find(".power"),
       facts: find(".facts"),
+      playing: find(".playing"),
       update: find(".update"),
       updateText: find(".update span"),
       install: find(".install"),
@@ -201,6 +220,9 @@ class PlexWolCard extends HTMLElement {
     }
     el.facts.hidden = !facts.length;
     this._text(el.facts, facts.join(" · "));
+    this._renderSessions(
+      this._config.show_playing && known(streams) ? streams.attributes.sessions : [],
+    );
 
     el.update.hidden = update?.state !== "on" || status?.state === "updating";
     if (!el.update.hidden) {
@@ -210,6 +232,46 @@ class PlexWolCard extends HTMLElement {
       );
       el.install.disabled = !["on", "off"].includes(status?.state);
     }
+  }
+
+  _renderSessions(sessions) {
+    const list = Array.isArray(sessions) ? sessions : [];
+    const key = JSON.stringify(list);
+    if (key === this._sessionsKey) return;
+    this._sessionsKey = key;
+    const el = this._el.playing;
+    el.hidden = !list.length;
+    el.replaceChildren(
+      ...list.map((session) => {
+        const row = document.createElement("div");
+        row.className = "session";
+        const icon = document.createElement("ha-icon");
+        icon.setAttribute("icon", session.state === "paused" ? "mdi:pause" : "mdi:play");
+        icon.setAttribute("aria-label", session.state === "paused" ? "Paused" : "Playing");
+        const text = document.createElement("div");
+        const title = document.createElement("span");
+        title.className = "title";
+        title.textContent = [session.title, session.detail].filter(Boolean).join(" · ");
+        const where = document.createElement("span");
+        where.className = "where";
+        where.textContent = [session.device, session.user].filter(Boolean).join(" · ");
+        text.append(title, where);
+        if (typeof session.progress === "number") {
+          const bar = document.createElement("div");
+          bar.className = "bar";
+          bar.setAttribute("role", "progressbar");
+          bar.setAttribute("aria-valuenow", session.progress);
+          bar.setAttribute("aria-valuemin", 0);
+          bar.setAttribute("aria-valuemax", 100);
+          const fill = document.createElement("span");
+          fill.style.width = `${session.progress}%`;
+          bar.append(fill);
+          text.append(bar);
+        }
+        row.append(icon, text);
+        return row;
+      }),
+    );
   }
 
   /* Only touch the page when something changed, or screen readers repeat it. */

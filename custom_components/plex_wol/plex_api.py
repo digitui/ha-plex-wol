@@ -31,6 +31,19 @@ class ServerInfo:
 
 
 @dataclass(frozen=True, slots=True)
+class Session:
+    """Something being played."""
+
+    title: str
+    detail: str | None
+    media_type: str
+    device: str
+    user: str | None
+    state: str
+    progress: int | None
+
+
+@dataclass(frozen=True, slots=True)
 class UpdaterStatus:
     """State of the updater built in to Plex (Windows and macOS)."""
 
@@ -99,9 +112,10 @@ class PlexServer:
         except KeyError as err:
             raise PlexError(f"Missing {err} in Plex response") from err
 
-    async def stream_count(self) -> int:
-        """Return the number of active playback sessions."""
-        return int((await self._request("GET", "/status/sessions")).get("size", 0))
+    async def sessions(self) -> list[Session]:
+        """Return what is playing, on which device and for whom."""
+        data = await self._request("GET", "/status/sessions")
+        return [_session(item) for item in data.get("Metadata") or []]
 
     async def updater_status(self) -> UpdaterStatus:
         """Return the state of the built-in updater."""
@@ -166,6 +180,35 @@ async def fetch_releases(
         AttributeError,
     ) as err:
         raise PlexError(f"plex.tv: {type(err).__name__}: {err}") from err
+
+
+def _session(item: dict[str, Any]) -> Session:
+    """Describe one entry of /status/sessions."""
+    kind = item.get("type", "")
+    title = item.get("title") or "Unknown"
+    detail = None
+    if kind == "episode" and item.get("grandparentTitle"):
+        number = ""
+        if item.get("parentIndex") is not None and item.get("index") is not None:
+            number = f"S{item['parentIndex']} E{item['index']} · "
+        title, detail = item["grandparentTitle"], f"{number}{title}"
+    elif kind == "track":
+        detail = item.get("grandparentTitle") or item.get("parentTitle")
+    elif item.get("year"):
+        detail = str(item["year"])
+    player = item.get("Player") or {}
+    progress = None
+    if item.get("duration") and item.get("viewOffset") is not None:
+        progress = min(100, round(100 * item["viewOffset"] / item["duration"]))
+    return Session(
+        title=title,
+        detail=detail,
+        media_type=kind,
+        device=player.get("title") or player.get("product") or "Unknown device",
+        user=(item.get("User") or {}).get("title"),
+        state=player.get("state") or "playing",
+        progress=progress,
+    )
 
 
 def _notes(value: Any) -> str:

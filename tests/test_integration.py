@@ -342,3 +342,64 @@ async def test_card_finds_entities_by_translation_key(hass, world, make_entry):
         "streams",
         "plex_media_server",
     }
+
+
+async def test_what_is_playing(hass, world, make_entry):
+    world.sessions = [
+        {
+            "type": "episode",
+            "grandparentTitle": "Severance",
+            "parentIndex": 2,
+            "index": 5,
+            "title": "Trojan's Horse",
+            "viewOffset": 1500,
+            "duration": 3000,
+            "User": {"title": "Sam"},
+            "Player": {"title": "Living Room TV", "state": "paused"},
+        },
+        {
+            "type": "track",
+            "title": "Heroes",
+            "grandparentTitle": "David Bowie",
+            "Player": {"product": "Plexamp"},
+        },
+        {"type": "movie", "title": "Arrival", "year": 2016, "Player": {}},
+    ]
+    await setup(hass, make_entry())
+    state = hass.states.get(STREAMS)
+    assert state.state == "3"
+    assert state.attributes["sessions"] == [
+        {
+            "title": "Severance",
+            "detail": "S2 E5 · Trojan's Horse",
+            "media_type": "episode",
+            "device": "Living Room TV",
+            "user": "Sam",
+            "state": "paused",
+            "progress": 50,
+        },
+        {
+            "title": "Heroes",
+            "detail": "David Bowie",
+            "media_type": "track",
+            "device": "Plexamp",
+            "user": None,
+            "state": "playing",
+            "progress": None,
+        },
+        {
+            "title": "Arrival",
+            "detail": "2016",
+            "media_type": "movie",
+            "device": "Unknown device",
+            "user": None,
+            "state": "playing",
+            "progress": None,
+        },
+    ]
+    await world.power_off()
+    await hass.config_entries.async_entries("plex_wol")[
+        0
+    ].runtime_data.server.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(STREAMS).attributes["sessions"] == []

@@ -42,6 +42,7 @@ from .plex_api import (
     PlexServer,
     Release,
     ServerInfo,
+    Session,
     fetch_releases,
     version_key,
 )
@@ -69,6 +70,7 @@ class ServerState:
     version: str | None = None
     platform: str | None = None
     streams: int | None = None
+    sessions: tuple[Session, ...] = ()
 
 
 @dataclass(slots=True)
@@ -155,9 +157,11 @@ class ServerCoordinator(DataUpdateCoordinator[ServerState]):
 
     async def _async_update_data(self) -> ServerState:
         streams: int | None = None
+        sessions: tuple[Session, ...] = ()
         try:
             info = await self.plex.info()
-            streams = await self.plex.stream_count()
+            sessions = tuple(await self.plex.sessions())
+            streams = len(sessions)
         except PlexAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except PlexError as err:
@@ -178,7 +182,7 @@ class ServerCoordinator(DataUpdateCoordinator[ServerState]):
             except HomeAssistantError as err:
                 LOGGER.warning("%s", err)
         self.update_interval = FAST_SCAN_INTERVAL if self._transition else SCAN_INTERVAL
-        return ServerState(status, self._version, self._platform, streams)
+        return ServerState(status, self._version, self._platform, streams, sessions)
 
     def _resolve(self, observed: PowerStatus) -> PowerStatus:
         """Combine what was observed with what is being waited for."""
@@ -292,7 +296,7 @@ class ServerCoordinator(DataUpdateCoordinator[ServerState]):
         if not self.config_entry.options.get(CONF_PROTECT_STREAMS, True):
             return
         try:
-            streams = await self.plex.stream_count()
+            streams = len(await self.plex.sessions())
         except PlexError:
             return  # Plex is not running, so nothing is playing.
         if streams:

@@ -11,7 +11,7 @@ wants to watch something.
 | `switch` Power | On sends Wake-on-LAN packets until Plex answers. Off shuts the server down, ready to be woken again. |
 | `sensor` Status | Off, Waking up, On, On (Plex not responding), Shutting down, Updating |
 | `sensor` Version | Installed Plex version. Remembered while the server is off. |
-| `sensor` Active streams | Number of things playing |
+| `sensor` Active streams | Number of things playing. Its `sessions` attribute lists each one: title, device, person, playing or paused, and progress. |
 | `update` Plex Media Server | Shows new releases, even while the server is off, and installs them. If the server was off, it is woken first and shut down again afterwards. |
 
 There is also a [dashboard card](#dashboard-card). By default, shutting down and
@@ -120,6 +120,7 @@ type: custom:plex-wol-card
 device: 0123456789abcdef   # pick the server in the visual editor to fill this in
 name: Plex                 # optional
 confirm_shutdown: true     # optional, asks for a second tap
+show_playing: true         # optional, lists what is playing on which device
 ```
 
 ## Automations

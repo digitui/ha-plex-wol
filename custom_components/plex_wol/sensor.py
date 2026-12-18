@@ -1,7 +1,8 @@
 """Sensors."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -30,6 +31,7 @@ class PlexWolSensorDescription(SensorEntityDescription):
     """Describes a sensor."""
 
     value: Callable[[ServerState], StateType]
+    attributes: Callable[[ServerState], dict[str, Any]] | None = None
 
 
 SENSORS = (
@@ -48,6 +50,9 @@ SENSORS = (
         key="streams",
         state_class=SensorStateClass.MEASUREMENT,
         value=lambda state: state.streams,
+        attributes=lambda state: {
+            "sessions": [asdict(session) for session in state.sessions]
+        },
     ),
 )
 
@@ -67,6 +72,8 @@ class PlexWolSensor(PlexWolEntity, SensorEntity):
     """A value from the server state."""
 
     entity_description: PlexWolSensorDescription
+    # Changes every poll while something plays; not worth keeping in history.
+    _unrecorded_attributes = frozenset({"sessions"})
 
     def __init__(
         self, coordinator: ServerCoordinator, description: PlexWolSensorDescription
@@ -79,3 +86,10 @@ class PlexWolSensor(PlexWolEntity, SensorEntity):
     def native_value(self) -> StateType:
         """Return the value."""
         return self.entity_description.value(self.coordinator.data)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return what is playing, for the streams sensor."""
+        if self.entity_description.attributes is None:
+            return None
+        return self.entity_description.attributes(self.coordinator.data)
