@@ -6,6 +6,8 @@
 Keep your Plex server switched off, and wake it from Home Assistant when someone
 wants to watch something.
 
+<img src="https://raw.githubusercontent.com/digitui/ha-plex-wol/main/docs/images/card-playing.png" alt="The Plex Wake-on-LAN card in light and dark themes, listing what is playing on each device, with a Shut down button and an available update" width="800">
+
 | Entity | What it does |
 | --- | --- |
 | `switch` Power | On sends Wake-on-LAN packets until Plex answers. Off shuts the server down, ready to be woken again. |
@@ -112,8 +114,14 @@ Suspend wakes faster and uses slightly more power. Not every machine supports it
 
 ## Dashboard card
 
-The card comes with the integration. Edit a dashboard, choose **Add card**, and
-search for *Plex Wake-on-LAN*. Refresh your browser if it is not listed. In YAML:
+The card comes with the integration. Its icon is grey when the server is off, blue
+while it wakes, shuts down or updates, green when it is on, and orange when the
+computer is on but Plex is not responding. Shutting down takes a second tap.
+
+<img src="https://raw.githubusercontent.com/digitui/ha-plex-wol/main/docs/images/card-states.png" alt="The card in five states, light and dark: off, waking up, on with an update available, Plex not responding, and asking to confirm a shutdown" width="800">
+
+The pictures use sample data. To add the card, edit a dashboard, choose **Add card**,
+and search for *Plex Wake-on-LAN*. Refresh your browser if it is not listed. In YAML:
 
 ```yaml
 type: custom:plex-wol-card
