@@ -1,4 +1,6 @@
-asyncssh
-pytest-homeassistant-custom-component
-ruff
-home-assistant-frontend
+# Pinned so that new releases of these cannot break the checks without warning.
+asyncssh==2.24.0
+habluetooth==9.0.0
+home-assistant-frontend==20260930.5
+pytest-homeassistant-custom-component==0.13.375
+ruff==0.17.7
