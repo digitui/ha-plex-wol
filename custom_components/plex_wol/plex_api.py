@@ -10,6 +10,7 @@ from typing import Any
 from aiohttp import ClientError, ClientResponseError, ClientSession, ClientTimeout
 
 DOWNLOADS_URL = "https://plex.tv/api/downloads/5.json"
+MAX_IMAGE = 2 * 1024 * 1024
 
 
 class PlexError(Exception):
@@ -41,6 +42,8 @@ class Session:
     user: str | None
     state: str
     progress: int | None
+    key: str | None = None
+    art: str | None = None  # Plex path of the poster or cover; needs the token
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,6 +119,32 @@ class PlexServer:
         """Return what is playing, on which device and for whom."""
         data = await self._request("GET", "/status/sessions")
         return [_session(item) for item in data.get("Metadata") or []]
+
+    async def thumbnail(self, art: str, width: int, height: int) -> tuple[bytes, str]:
+        """Return a resized poster or cover from Plex, and its content type."""
+        try:
+            async with self._session.get(
+                f"{self._base}/photo/:/transcode",
+                params={
+                    "url": art,
+                    "width": width,
+                    "height": height,
+                    "minSize": 1,
+                    "upscale": 1,
+                },
+                headers=self._headers | {"Accept": "image/*"},
+                timeout=ClientTimeout(total=15, connect=5),
+            ) as resp:
+                resp.raise_for_status()
+                kind = resp.content_type
+                if not kind.startswith("image/"):
+                    raise PlexError(f"Plex sent {kind}, not an image")
+                body = await resp.content.read(MAX_IMAGE + 1)
+                if len(body) > MAX_IMAGE:
+                    raise PlexError("Image too large")
+                return body, kind
+        except (ClientError, TimeoutError) as err:
+            raise PlexError(f"{type(err).__name__}: {err}") from err
 
     async def updater_status(self) -> UpdaterStatus:
         """Return the state of the built-in updater."""
@@ -208,6 +237,16 @@ def _session(item: dict[str, Any]) -> Session:
         user=(item.get("User") or {}).get("title"),
         state=player.get("state") or "playing",
         progress=progress,
+        key=str(item["sessionKey"]) if item.get("sessionKey") is not None else None,
+        # Show poster for episodes, album cover for tracks, own poster otherwise.
+        art=(
+            item.get("grandparentThumb")
+            if kind == "episode"
+            else item.get("parentThumb")
+            if kind == "track"
+            else None
+        )
+        or item.get("thumb"),
     )
 
 

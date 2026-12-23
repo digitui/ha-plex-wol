@@ -38,6 +38,7 @@ class World:
         self.platform = "Linux"
         self.streams = 0
         self.sessions = None
+        self.images = []
         self.token = "secret"
         self.can_install = False
         self.state = "available"
@@ -116,6 +117,16 @@ class World:
             return self._json(size=len(items), Metadata=items)
 
         app.router.add_get("/status/sessions", sessions)
+
+        async def transcode(request):
+            if request.headers.get("X-Plex-Token") != self.token:
+                return web.Response(status=401)
+            self.images.append(request.query["url"])
+            return web.Response(
+                body=b"JPEG" + request.query["url"].encode(), content_type="image/jpeg"
+            )
+
+        app.router.add_get("/photo/:/transcode", transcode)
         app.router.add_get("/updater/status", self._updater)
         app.router.add_put("/updater/check", self._check)
         app.router.add_put("/updater/apply", self._apply)

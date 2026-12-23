@@ -3,6 +3,16 @@
 Versions follow [Semantic Versioning](https://semver.org): the first number changes
 when an update needs action from you, the second for new features, the third for fixes.
 
+## 1.4.0 - 2026-12-24
+
+- The card shows the poster, or the album cover for music, beside each stream. Home
+  Assistant fetches the pictures from Plex, so the Plex token never reaches the
+  browser, and only signed-in users can see them.
+- The card's badge is now the Plex logo in its own gold, with a dot in the corner for
+  the server's state. The logo greys out while the server is off.
+- The Active streams sensor's `sessions` attribute has an `image` address for each
+  stream.
+
 ## 1.3.0 - 2026-12-18
 
 - Shows what is playing, on which device and for whom. The dashboard card lists each

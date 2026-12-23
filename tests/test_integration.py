@@ -344,11 +344,14 @@ async def test_card_finds_entities_by_translation_key(hass, world, make_entry):
     }
 
 
-async def test_what_is_playing(hass, world, make_entry):
+async def test_what_is_playing(hass, world, make_entry, hass_client):
     world.sessions = [
         {
             "type": "episode",
+            "sessionKey": "7",
             "grandparentTitle": "Severance",
+            "grandparentThumb": "/library/metadata/1/thumb/9",
+            "thumb": "/library/metadata/3/thumb/9",
             "parentIndex": 2,
             "index": 5,
             "title": "Trojan's Horse",
@@ -359,47 +362,67 @@ async def test_what_is_playing(hass, world, make_entry):
         },
         {
             "type": "track",
+            "sessionKey": 8,
             "title": "Heroes",
             "grandparentTitle": "David Bowie",
+            "parentThumb": "/library/metadata/5/thumb/2",
             "Player": {"product": "Plexamp"},
         },
         {"type": "movie", "title": "Arrival", "year": 2016, "Player": {}},
     ]
-    await setup(hass, make_entry())
+    entry = make_entry()
+    await setup(hass, entry)
     state = hass.states.get(STREAMS)
     assert state.state == "3"
-    assert state.attributes["sessions"] == [
-        {
-            "title": "Severance",
-            "detail": "S2 E5 · Trojan's Horse",
-            "media_type": "episode",
-            "device": "Living Room TV",
-            "user": "Sam",
-            "state": "paused",
-            "progress": 50,
-        },
-        {
-            "title": "Heroes",
-            "detail": "David Bowie",
-            "media_type": "track",
-            "device": "Plexamp",
-            "user": None,
-            "state": "playing",
-            "progress": None,
-        },
-        {
-            "title": "Arrival",
-            "detail": "2016",
-            "media_type": "movie",
-            "device": "Unknown device",
-            "user": None,
-            "state": "playing",
-            "progress": None,
-        },
+    episode, track, movie = state.attributes["sessions"]
+    image = episode.pop("image")
+    assert image.startswith(f"/api/plex_wol/{entry.entry_id}/thumb/7/")
+    assert episode == {
+        "title": "Severance",
+        "detail": "S2 E5 · Trojan's Horse",
+        "media_type": "episode",
+        "device": "Living Room TV",
+        "user": "Sam",
+        "state": "paused",
+        "progress": 50,
+    }
+    assert track["detail"] == "David Bowie"
+    assert track["device"] == "Plexamp"
+    assert track["image"].startswith(f"/api/plex_wol/{entry.entry_id}/thumb/8/")
+    assert movie["detail"] == "2016"
+    assert movie["device"] == "Unknown device"
+    assert movie["image"] is None
+
+    client = await hass_client()
+    response = await client.get(image)
+    assert response.status == 200
+    assert response.content_type == "image/jpeg"
+    assert await response.read() == b"JPEG/library/metadata/1/thumb/9"
+    assert (await client.get(track["image"])).status == 200
+    assert world.images == [
+        "/library/metadata/1/thumb/9",
+        "/library/metadata/5/thumb/2",
     ]
+
+    # Only artwork of what is playing, and only with the right digest.
+    assert (await client.get(image[:-3] + "zzz")).status == 404
+    other = image.replace("/thumb/7/", "/thumb/99/")
+    assert (await client.get(other)).status == 404
+    assert (await client.get(image.replace(entry.entry_id, "nope"))).status == 404
+
     await world.power_off()
-    await hass.config_entries.async_entries("plex_wol")[
-        0
-    ].runtime_data.server.async_refresh()
+    await entry.runtime_data.server.async_refresh()
     await hass.async_block_till_done()
     assert hass.states.get(STREAMS).attributes["sessions"] == []
+    assert (await client.get(image)).status == 404
+
+
+async def test_artwork_needs_sign_in(hass, world, make_entry, hass_client_no_auth):
+    world.sessions = [
+        {"type": "movie", "sessionKey": "1", "title": "Arrival", "thumb": "/t/1"}
+    ]
+    await setup(hass, make_entry())
+    image = hass.states.get(STREAMS).attributes["sessions"][0]["image"]
+    response = await (await hass_client_no_auth()).get(image)
+    assert response.status == 401
+    assert world.images == []

@@ -13,7 +13,7 @@ wants to watch something.
 | `switch` Power | On sends Wake-on-LAN packets until Plex answers. Off shuts the server down, ready to be woken again. |
 | `sensor` Status | Off, Waking up, On, On (Plex not responding), Shutting down, Updating |
 | `sensor` Version | Installed Plex version. Remembered while the server is off. |
-| `sensor` Active streams | Number of things playing. Its `sessions` attribute lists each one: title, device, person, playing or paused, and progress. |
+| `sensor` Active streams | Number of things playing. Its `sessions` attribute lists each one: title, device, person, playing or paused, progress, and the address of its poster. |
 | `update` Plex Media Server | Shows new releases, even while the server is off, and installs them. If the server was off, it is woken first and shut down again afterwards. |
 
 There is also a [dashboard card](#dashboard-card). By default, shutting down and
@@ -114,13 +114,14 @@ Suspend wakes faster and uses slightly more power. Not every machine supports it
 
 ## Dashboard card
 
-The card comes with the integration. Its icon is grey when the server is off, blue
-while it wakes, shuts down or updates, green when it is on, and orange when the
-computer is on but Plex is not responding. Shutting down takes a second tap.
+The card comes with the integration. The dot on the Plex logo is grey when the server
+is off, blue while it wakes, shuts down or updates, green when it is on, and orange
+when the computer is on but Plex is not responding. Each stream shows its poster, or
+the album cover for music. Shutting down takes a second tap.
 
 <img src="https://raw.githubusercontent.com/digitui/ha-plex-wol/main/docs/images/card-states.png" alt="The card in five states, light and dark: off, waking up, on with an update available, Plex not responding, and asking to confirm a shutdown" width="800">
 
-The pictures use sample data. To add the card, edit a dashboard, choose **Add card**,
+The pictures use sample titles and artwork. To add the card, edit a dashboard, choose **Add card**,
 and search for *Plex Wake-on-LAN*. Refresh your browser if it is not listed. In YAML:
 
 ```yaml

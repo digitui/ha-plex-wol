@@ -1,7 +1,7 @@
 """Sensors."""
 
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -22,6 +22,7 @@ from .coordinator import (
     ServerState,
 )
 from .entity import PlexWolEntity
+from .views import image_url
 
 PARALLEL_UPDATES = 0
 
@@ -31,7 +32,7 @@ class PlexWolSensorDescription(SensorEntityDescription):
     """Describes a sensor."""
 
     value: Callable[[ServerState], StateType]
-    attributes: Callable[[ServerState], dict[str, Any]] | None = None
+    attributes: Callable[[ServerState, str], dict[str, Any]] | None = None
 
 
 SENSORS = (
@@ -50,8 +51,20 @@ SENSORS = (
         key="streams",
         state_class=SensorStateClass.MEASUREMENT,
         value=lambda state: state.streams,
-        attributes=lambda state: {
-            "sessions": [asdict(session) for session in state.sessions]
+        attributes=lambda state, entry_id: {
+            "sessions": [
+                {
+                    "title": session.title,
+                    "detail": session.detail,
+                    "media_type": session.media_type,
+                    "device": session.device,
+                    "user": session.user,
+                    "state": session.state,
+                    "progress": session.progress,
+                    "image": image_url(entry_id, session),
+                }
+                for session in state.sessions
+            ]
         },
     ),
 )
@@ -92,4 +105,6 @@ class PlexWolSensor(PlexWolEntity, SensorEntity):
         """Return what is playing, for the streams sensor."""
         if self.entity_description.attributes is None:
             return None
-        return self.entity_description.attributes(self.coordinator.data)
+        return self.entity_description.attributes(
+            self.coordinator.data, self.coordinator.config_entry.entry_id
+        )

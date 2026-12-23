@@ -2,6 +2,12 @@
 
 const DOMAIN = "plex_wol";
 const CONFIRM_MS = 5000;
+const SIGN_SECONDS = 3600;
+const FALLBACK_ICON = {
+  movie: "mdi:movie-open",
+  episode: "mdi:television-classic",
+  track: "mdi:music",
+};
 
 const STATUS = {
   off: { label: "Off", tone: "idle" },
@@ -18,21 +24,26 @@ const TEMPLATE = `
     ha-card { padding: 16px; box-sizing: border-box; height: 100%; }
     .row { display: flex; align-items: center; gap: 12px; }
     .badge {
-      flex: none; display: grid; place-items: center; width: 44px; height: 44px;
-      border-radius: 50%; position: relative; color: var(--tone);
+      flex: none; position: relative; display: grid; place-items: center;
+      width: 48px; height: 48px; border-radius: 12px; background: #1f1f1f;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
     }
-    .badge::before {
-      content: ""; position: absolute; inset: 0; border-radius: 50%;
-      background: var(--tone); opacity: 0.18;
+    .badge ha-icon {
+      --mdc-icon-size: 34px; color: #e5a00d; transition: filter 0.3s, opacity 0.3s;
     }
-    .badge ha-icon { position: relative; }
+    ha-card[data-tone="idle"] .badge ha-icon { filter: grayscale(1); opacity: 0.45; }
+    .badge::after {
+      content: ""; position: absolute; right: -3px; bottom: -3px; width: 14px;
+      height: 14px; border-radius: 50%; background: var(--tone);
+      box-shadow: 0 0 0 3px var(--ha-card-background, var(--card-background-color, #fff));
+    }
     ha-card { --tone: var(--state-inactive-color, #7a7a7a); }
     ha-card[data-tone="on"] { --tone: var(--success-color, #2e8b57); }
     ha-card[data-tone="busy"] { --tone: var(--info-color, #0b78c2); }
     ha-card[data-tone="warn"] { --tone: var(--warning-color, #b86e00); }
-    ha-card[data-tone="busy"] .badge::before { animation: pulse 1.6s ease-in-out infinite; }
-    @keyframes pulse { 50% { opacity: 0.4; } }
-    @media (prefers-reduced-motion: reduce) { .badge::before { animation: none !important; } }
+    ha-card[data-tone="busy"] .badge::after { animation: pulse 1.4s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: 0.35; } }
+    @media (prefers-reduced-motion: reduce) { .badge::after { animation: none !important; } }
     .info {
       flex: 1; min-width: 0; text-align: start; cursor: pointer; padding: 0;
       background: none; border: 0; color: inherit; font: inherit; border-radius: 6px;
@@ -42,10 +53,27 @@ const TEMPLATE = `
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 500; color: var(--primary-text-color); }
     .status, .facts { font-size: 14px; color: var(--secondary-text-color); }
     .facts { margin-top: 12px; overflow-wrap: anywhere; }
-    .playing { display: grid; gap: 10px; margin-top: 10px; }
+    .playing { display: grid; gap: 12px; margin-top: 12px; }
     .session { display: flex; align-items: center; gap: 12px; min-width: 0; }
-    .session ha-icon { flex: none; color: var(--secondary-text-color); --mdc-icon-size: 20px; }
-    .session > div { flex: 1; min-width: 0; }
+    .art {
+      flex: none; position: relative; width: 48px; height: 72px; border-radius: 6px;
+      overflow: hidden; display: grid; place-items: center;
+      background: var(--secondary-background-color, rgba(127, 127, 127, 0.18));
+      color: var(--secondary-text-color);
+    }
+    .art.square { height: 48px; }
+    .art img {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+      opacity: 0; transition: opacity 0.2s;
+    }
+    .art img.loaded { opacity: 1; }
+    .art .state {
+      position: absolute; left: 3px; bottom: 3px; width: 20px; height: 20px;
+      border-radius: 50%; display: grid; place-items: center;
+      background: rgba(0, 0, 0, 0.66); color: #fff; --mdc-icon-size: 14px;
+    }
+    .art .fallback { --mdc-icon-size: 24px; }
+    .session .text { flex: 1; min-width: 0; }
     .session .title, .session .where {
       display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
@@ -245,10 +273,30 @@ class PlexWolCard extends HTMLElement {
       ...list.map((session) => {
         const row = document.createElement("div");
         row.className = "session";
+        const art = document.createElement("div");
+        art.className = session.media_type === "track" ? "art square" : "art";
+        const fallback = document.createElement("ha-icon");
+        fallback.className = "fallback";
+        fallback.setAttribute("icon", FALLBACK_ICON[session.media_type] ?? "mdi:play-box");
+        art.append(fallback);
+        if (session.image) {
+          const img = document.createElement("img");
+          img.alt = "";
+          img.addEventListener("load", () => img.classList.add("loaded"));
+          img.addEventListener("error", () => img.remove());
+          art.append(img);
+          this._signed(session.image).then((url) => {
+            if (url) img.src = url;
+            else img.remove();
+          });
+        }
         const icon = document.createElement("ha-icon");
+        icon.className = "state";
         icon.setAttribute("icon", session.state === "paused" ? "mdi:pause" : "mdi:play");
         icon.setAttribute("aria-label", session.state === "paused" ? "Paused" : "Playing");
+        art.append(icon);
         const text = document.createElement("div");
+        text.className = "text";
         const title = document.createElement("span");
         title.className = "title";
         title.textContent = [session.title, session.detail].filter(Boolean).join(" · ");
@@ -268,10 +316,23 @@ class PlexWolCard extends HTMLElement {
           bar.append(fill);
           text.append(bar);
         }
-        row.append(icon, text);
+        row.append(art, text);
         return row;
       }),
     );
+  }
+
+  /* Images need the user's sign-in, which an <img> cannot send, so sign the address. */
+  _signed(path) {
+    this._signatures ??= new Map();
+    const cached = this._signatures.get(path);
+    if (cached && cached.expires > Date.now()) return cached.url;
+    const url = this._hass
+      .callWS({ type: "auth/sign_path", path, expires: SIGN_SECONDS })
+      .then((result) => result.path)
+      .catch(() => null);
+    this._signatures.set(path, { url, expires: Date.now() + (SIGN_SECONDS - 60) * 1000 });
+    return url;
   }
 
   /* Only touch the page when something changed, or screen readers repeat it. */

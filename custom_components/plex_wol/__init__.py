@@ -36,6 +36,7 @@ from .coordinator import (
 )
 from .helper import Helper
 from .plex_api import PlexServer
+from .views import ThumbnailView
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -51,6 +52,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     # The version makes browsers fetch the card again after an update.
     integration = await async_get_integration(hass, DOMAIN)
     add_extra_js_url(hass, f"{CARD_URL}?v={integration.version}")
+    hass.http.register_view(ThumbnailView())
     return True
 
 
